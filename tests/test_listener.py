@@ -88,3 +88,22 @@ def test_confirmer_needs_two_hits_in_a_minute():
     assert c.add("n", "resident", 125.0, "d") == ["d"]  # already confirmed: released at once
     assert c.add("n", "transient", 126.0, "e") == []  # classes and nodes are counted separately
     assert c.add("m", "resident", 126.0, "f") == []
+
+
+def test_live_centring_matches_training():
+    # Training subtracts each recording's mean call embedding (global mean below 5 calls),
+    # so live calls must be centred on the node's recent calls the same way.
+    import numpy as np
+
+    from orcacalls.cluster import center_by_group
+    from orcacalls.listener import LiveCentre
+    rng = np.random.default_rng(0)
+    glob = rng.normal(0, 1, 8)
+    calls = rng.normal(0, 1, (7, 8)) + 5.0
+    lc = LiveCentre(glob, min_size=5, keep=50)
+    out = [lc("node", e) for e in calls]
+    assert np.allclose(out[0], calls[0] - glob)                 # too few calls yet: global mean
+    assert np.allclose(out[6], calls[6] - calls[:7].mean(0))     # enough: the node's own mean
+    want = center_by_group(calls, np.zeros(7), min_size=5)[6]
+    assert np.allclose(out[6], want, atol=1e-5)
+    assert np.allclose(lc("other", calls[0]), calls[0] - glob)   # nodes are independent

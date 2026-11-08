@@ -187,6 +187,21 @@ def poll_node(st: NodeState, q: DropQueue, stop: threading.Event) -> None:
         stop.wait(10)
 
 
+class LiveCentre:
+    """Per-node centring of live call embeddings, mirroring cluster.center_by_group in training:
+    subtract the mean of the node's recent calls, or the global mean while it has fewer than min_size."""
+
+    def __init__(self, glob: np.ndarray, min_size: int = 5, keep: int = 50):
+        self.glob, self.min_size = np.asarray(glob, np.float64), min_size
+        self.hist = collections.defaultdict(lambda: collections.deque(maxlen=keep))
+
+    def __call__(self, node: str, e: np.ndarray) -> np.ndarray:
+        h = self.hist[node]
+        h.append(np.asarray(e, np.float64))
+        mean = np.mean(h, axis=0) if len(h) >= self.min_size else self.glob
+        return (np.asarray(e, np.float64) - mean).astype(np.float32)
+
+
 class Classifier:
     """Optional second stage, loaded only when a trained call-type model exists."""
 
@@ -196,7 +211,10 @@ class Classifier:
         from .pods import bouts, load_repertoire, pod_guess
         self.model = joblib.load(ROOT / "models" / "calltype.joblib")
         view = json.loads((DATA / "labels.json").read_text())["view"]
-        self.embed = load_embedder("perch" if view.startswith("perch") or view == "contour" else "aves")
+        name = "perch" if view.startswith("perch") or view == "contour" else "aves"
+        self.embed = load_embedder(name)
+        # training features are centred per recording; live ones are centred per node to match
+        self.centre = LiveCentre(np.load(DATA / f"emb_{name}.npy", mmap_mode="r").mean(0))
         self.call_segment, self.bouts, self.pod_guess = call_segment, bouts, pod_guess
         self.rep = load_repertoire()
         self.recent = collections.defaultdict(list)
@@ -207,7 +225,7 @@ class Classifier:
         x32 = resample_poly(w16, 2, 1).astype(np.float32)
         e = self.embed([self.call_segment(x32, 32000, 0, len(x32) / 32000)])
         c = extract_contours([("w", str(clip), 0.2, WIN_S - 0.2)]).get("w")
-        feat = np.hstack([e[0], np.array(c["contour"]) if c else np.zeros(40)])[None].astype(np.float32)
+        feat = np.hstack([self.centre(node, e[0]), np.array(c["contour"]) if c else np.zeros(40)])[None].astype(np.float32)
         label, prob = self.model.predict(feat)
         ev = {"t": t, "call_type": str(label[0]), "prob": float(prob[0])}
         self.recent[node] = [r for r in self.recent[node] if t - r["t"] <= 300] + [ev]
