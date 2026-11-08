@@ -65,3 +65,34 @@ def test_review_labels_single_clips(labels):
     # renaming the cluster later must not overwrite a reviewed clip
     labels.name_cluster(0, "S2i", by="filip")
     assert labels.data["clips"]["c1"]["label"] == "S3" and labels.data["clips"]["c0"]["label"] == "S2i"
+
+
+def test_playable_wav_boosts_quiet_clip(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    from orcacalls.labelserve import playable_wav
+    sr = 32000
+    tt = np.arange(sr) / sr
+    quiet = 0.01 * np.sin(2 * np.pi * 2000 * tt) + 0.05 * np.sin(2 * np.pi * 20 * tt)  # call + rumble
+    f = tmp_path / "q.wav"
+    sf.write(f, quiet.astype(np.float32), sr, subtype="FLOAT")
+    y, ysr = sf.read(io.BytesIO(playable_wav(f)))
+    assert ysr == sr and 0.6 < np.abs(y).max() <= 0.71
+    spec = np.abs(np.fft.rfft(y))
+    assert spec[2000] > 20 * spec[20]  # the call, not the rumble, is what got loud
+
+
+def test_playable_wav_silence(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    from orcacalls.labelserve import playable_wav
+    f = tmp_path / "z.wav"
+    sf.write(f, np.zeros(3200, np.float32), 32000, subtype="FLOAT")
+    y, _ = sf.read(io.BytesIO(playable_wav(f)))
+    assert np.abs(y).max() == 0

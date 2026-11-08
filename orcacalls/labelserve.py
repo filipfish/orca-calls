@@ -11,7 +11,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import io
+
+import numpy as np
 import pandas as pd
+import soundfile as sf
+from scipy.signal import butter, sosfiltfilt
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -137,6 +142,24 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
             "rejected": sum(1 for v in lab.data["clips"].values() if v["source"] == "rejected")}
 
 
+def playable_wav(path: Path, target: float = 0.7, highpass_hz: float = 300.0) -> bytes:
+    """Clip as 16-bit WAV that is audible on laptop speakers.
+
+    Hydrophone clips often peak at 1% of full scale, and low-frequency flow noise
+    dominates the peak, so remove the rumble first and then normalise the peak."""
+    x, sr = sf.read(path, dtype="float64")
+    if x.ndim > 1:
+        x = x[:, 0]
+    if len(x) > 30:
+        x = sosfiltfilt(butter(4, highpass_hz, "highpass", fs=sr, output="sos"), x)
+    peak = np.abs(x).max()
+    if peak > 0:
+        x = x * (target / peak)
+    buf = io.BytesIO()
+    sf.write(buf, x.astype(np.float32), sr, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
+
+
 def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> None:
     lab = Labels.load(path) if path.exists() else Labels.create(
         path, pd.read_parquet(DATA / f"clusters_{view}.parquet"), view)
@@ -167,6 +190,8 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
                 if p.startswith(prefix):
                     f = (base / p[len(prefix):]).resolve()
                     if base.resolve() in f.parents and f.exists():
+                        if prefix == "/clips/":
+                            return self.send(200, playable_wav(f), "audio/wav")
                         t = ctype or {".mp3": "audio/mpeg", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
                         return self.send(200, f.read_bytes(), t)
             self.send(404, b"not found", "text/plain")
