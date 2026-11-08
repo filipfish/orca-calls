@@ -141,7 +141,7 @@
 **Files:** Create `orcacalls/listener.py`, `orcacalls/orcahello.py`; Test `tests/test_listener.py`
 
 **Interfaces:**
-- Produces: `data/live.sqlite` table `events(node, utc, score, call_type, prob, pod_json)`; status page on 127.0.0.1:8766.
+- Produces: `data/live.sqlite` table `events(node, utc, label, score, clip, call_type, prob, pods)`; status page on 127.0.0.1:8766. Detector: PODS-AI on 3 s windows (see spec, Changes made during the build).
 
 - [ ] **Step 1: Failing tests.** `test_parse_m3u8` (segment list from a fixture); `test_new_segments_only`; `test_window_2s`.
 - [ ] **Step 2–4:** implement (poll every 10 s, ffmpeg decode, OrcaHello v1 on 2 s windows, classifier on positives, bouts to pods), pass. Measure sustained CPU < 1 core and RSS < 1 GB over 10 minutes.

@@ -144,3 +144,22 @@ Targets (to revise after the first clustering pass, not promises):
 - **Domain shift.** DCLDE is mostly Canadian sites; the live listener runs on
   Orcasound nodes. Orcasound Lab and Bush Point clips in DCLDE (about 1,500 calls)
   serve as the shift test.
+
+## Changes made during the build (2026-11-08)
+
+- **Embeddings are centered per recording before clustering.** Raw AVES embeddings grouped calls
+  by recording site (41 of 65 preview clusters were over 90% one site). HDBSCAN uses leaf
+  selection so clusters stay call-type sized.
+- **Catalogue matching uses embeddings, not contours.** Leave-one-out on the SFU catalogue:
+  AVES top-1 57%, top-3 81%; contour DTW top-1 11%, top-3 26%. Across sources (Orcasound clips
+  against SFU samples) AVES reaches top-1 61%, top-3 74%.
+- **Repertoire source.** reference/repertoire.csv comes from Ford, Deecke & Pilkington (2026),
+  SFU call library (Open Government Licence – Canada 2.0): 30 call types with the pods recorded
+  using each.
+- **Live detector is PODS-AI, not OrcaHello v1.** PODS-AI (Orcasound, BSD-3-Clause) separates
+  residents from transients and humpbacks, and its licence permits modification. OrcaHello's
+  RAIL licence forbids derivatives and its loader is separate source code. PODS-AI runs on 3 s
+  windows with the position-embedding grid cropped to the 300 audio frames it was trained on
+  (r = 0.986 with full-length inference at 4.7x less CPU; Orcasound's interpolation: r = 0.934).
+- **Splits are stratified by call type** across site/date groups (StratifiedGroupKFold), so
+  every type can reach train, validation and test.
