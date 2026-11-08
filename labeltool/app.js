@@ -30,8 +30,8 @@ function render() {
       <span class="sites">${c.size} calls · ${Object.entries(c.sites).map(([k, v]) => `${k} ${v}`).join(' · ')}</span></div>
     ${c.catalog && c.catalog.length ? `<div class="bar cat"><span class="sites">Sounds most like (a hint: on clean catalogue calls the top guess is right about 6 times in 10):</span>${c.catalog.map(m =>
       `<button class="btn chip" data-cat="${m.file}" data-type="${m.type}">▶ ${m.type} <span class="sites">${m.pods ? m.pods.replace(/ /g, '') + ' pod' : ''}</span></button>`).join('')}
-      <button class="btn" id="drawer">All catalogue calls</button></div>` : ''}
-    <div id="catalog" class="catgrid" hidden>${state.catalog.map(m =>
+      <button class="btn" id="drawer">Show reference catalogue</button></div>` : ''}
+    <div id="catalog" class="catgrid" hidden><p class="hint" style="grid-column:1/-1">REFERENCE CATALOGUE: example recordings of each known call type from the SFU library. These are NOT calls from this cluster. Compare them with the montage and tiles below.</p>${state.catalog.map(m =>
       `<figure data-cat="${m.file}" data-type="${m.type}"><img src="/${m.spectrogram}" alt="Catalogue spectrogram of ${m.type}" loading="lazy"><figcaption>▶ ${m.type} <span class="sites">${(m.pods || '').replace(/ /g, '')} pod</span></figcaption></figure>`).join('')}</div>
     ${c.montage ? `<img class="montage" src="/${c.montage}" alt="Spectrograms of the strongest members of cluster ${c.id}">`
       : '<div class="hint">Review queue: calls the classifier is least sure about. Select tiles, type their call type, press Label selected.</div>'}
