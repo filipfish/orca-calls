@@ -142,16 +142,33 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
             "rejected": sum(1 for v in lab.data["clips"].values() if v["source"] == "rejected")}
 
 
-def playable_wav(path: Path, target: float = 0.7, highpass_hz: float = 300.0) -> bytes:
+def focus_band(flo: float, fhi: float, sr: int, min_width: float = 1000.0) -> tuple | None:
+    """Pass band around an annotated frequency box, or None when the box is missing or degenerate
+    (22% of DCLDE boxes have flo == fhi; Orcasound rows have none)."""
+    if not (np.isfinite(flo) and np.isfinite(fhi)) or fhi - flo < 200:
+        return None
+    lo, hi = max(flo * 0.7, 300.0), min(fhi * 1.3, 0.45 * sr)
+    if hi - lo < min_width:
+        mid = (lo + hi) / 2
+        lo, hi = max(mid - min_width / 2, 300.0), min(mid + min_width / 2, 0.45 * sr)
+    return (lo, hi) if hi > lo else None
+
+
+def playable_wav(path: Path, target: float = 0.7, highpass_hz: float = 300.0,
+                 band: tuple | None = None) -> bytes:
     """Clip as 16-bit WAV that is audible on laptop speakers.
 
     Hydrophone clips often peak at 1% of full scale, and low-frequency flow noise
-    dominates the peak, so remove the rumble first and then normalise the peak."""
+    dominates the peak, so remove the rumble first and then normalise the peak.
+    With band=(lo, hi), keep only the call's own frequency range, which takes out the
+    broadband hiss that buries faint high calls."""
     x, sr = sf.read(path, dtype="float64")
     if x.ndim > 1:
         x = x[:, 0]
     if len(x) > 30:
-        x = sosfiltfilt(butter(4, highpass_hz, "highpass", fs=sr, output="sos"), x)
+        sos = (butter(4, list(band), "bandpass", fs=sr, output="sos") if band
+               else butter(4, highpass_hz, "highpass", fs=sr, output="sos"))
+        x = sosfiltfilt(sos, x)
     peak = np.abs(x).max()
     if peak > 0:
         x = x * (target / peak)
@@ -164,6 +181,7 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
     lab = Labels.load(path) if path.exists() else Labels.create(
         path, pd.read_parquet(DATA / f"clusters_{view}.parquet"), view)
     manifest = pd.read_parquet(DATA / "manifest.parquet")
+    meta = manifest.set_index("id")
     static = {"/": ROOT / "labeltool" / "index.html", "/app.js": ROOT / "labeltool" / "app.js"}
 
     class H(SimpleHTTPRequestHandler):
@@ -191,7 +209,11 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
                     f = (base / p[len(prefix):]).resolve()
                     if base.resolve() in f.parents and f.exists():
                         if prefix == "/clips/":
-                            return self.send(200, playable_wav(f), "audio/wav")
+                            band = None
+                            if f.stem in meta.index:
+                                r = meta.loc[f.stem]
+                                band = focus_band(float(r.flo), float(r.fhi), 32000)
+                            return self.send(200, playable_wav(f, band=band), "audio/wav")
                         t = ctype or {".mp3": "audio/mpeg", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
                         return self.send(200, f.read_bytes(), t)
             self.send(404, b"not found", "text/plain")

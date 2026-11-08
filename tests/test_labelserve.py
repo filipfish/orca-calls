@@ -96,3 +96,34 @@ def test_playable_wav_silence(tmp_path):
     sf.write(f, np.zeros(3200, np.float32), 32000, subtype="FLOAT")
     y, _ = sf.read(io.BytesIO(playable_wav(f)))
     assert np.abs(y).max() == 0
+
+
+def test_focus_band_rules():
+    from orcacalls.labelserve import focus_band
+    assert focus_band(802.0, 802.0, 32000) is None            # degenerate box
+    assert focus_band(float("nan"), 5000.0, 32000) is None    # Orcasound rows have no box
+    lo, hi = focus_band(1600.0, 5400.0, 32000)
+    assert lo == 1120.0 and abs(hi - 7020.0) < 1e-6
+    lo, hi = focus_band(6900.0, 7100.0, 32000)                # 30% margin either side
+    assert abs(lo - 4830.0) < 1e-6 and abs(hi - 9230.0) < 1e-6
+    lo, hi = focus_band(1000.0, 1250.0, 32000)                # narrow low box widened to 1 kHz
+    assert abs((hi - lo) - 1000.0) < 1e-6
+
+
+def test_playable_wav_band_removes_out_of_band_hiss(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    from orcacalls.labelserve import playable_wav
+    sr = 32000
+    rng = np.random.default_rng(0)
+    tt = np.arange(sr) / sr
+    call = 0.005 * np.sin(2 * np.pi * 7000 * tt)
+    hiss = rng.normal(0, 0.01, sr)
+    f = tmp_path / "h.wav"
+    sf.write(f, (call + hiss).astype(np.float32), sr, subtype="FLOAT")
+    y, _ = sf.read(io.BytesIO(playable_wav(f, band=(6500.0, 7500.0))))
+    spec = np.abs(np.fft.rfft(y)) ** 2
+    assert spec[6990:7010].sum() / spec.sum() > 0.5          # the tone now dominates
