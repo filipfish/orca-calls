@@ -12,6 +12,9 @@ dependencies = [
   "scipy",
   "avex>=1.4.0",
   "perch-hoplite[tf]>=1.0.2",
+  "scikit-learn>=1.9.1",
+  "umap-learn>=0.5.12",
+  "matplotlib>=3.11.2",
 ]
 
 [dependency-groups]

@@ -3,5 +3,5 @@
 cd "$(dirname "$0")/.."
 while [ ! -f data/contours.parquet ]; do sleep 30; done
 export OMP_NUM_THREADS=4 TF_CPP_MIN_LOG_LEVEL=2
-nice -n 10 uv run python -m orcacalls.embed aves
-nice -n 10 uv run python -m orcacalls.embed perch
+nice -n 10 uv run --no-sync python -m orcacalls.embed aves
+nice -n 10 uv run --no-sync python -m orcacalls.embed perch
