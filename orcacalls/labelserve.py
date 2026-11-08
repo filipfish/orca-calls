@@ -96,6 +96,33 @@ class Labels:
         self._op("split", by, cluster=cid, new=str(new), clips=moved)
         return new
 
+    VERDICTS = ("same", "junk", "none", "skip", "undo")
+
+    def verdict(self, cid, verdict: str, call_type: str | None, by: str) -> None:
+        """Yes/no check of a cluster against its suggested catalogue type.
+        same: name the cluster call_type. junk: name it noise. none/skip: leave it unnamed.
+        undo: forget the verdict and the cluster name (hand-labelled clips are kept)."""
+        cid = str(cid)
+        if verdict not in self.VERDICTS:
+            raise ValueError(f"unknown verdict {verdict}")
+        if verdict == "same" and not (call_type or "").strip():
+            raise ValueError("same needs a call type")
+        verify = self.data.setdefault("verify", {})
+        if verdict == "undo":
+            verify.pop(cid, None)
+            self.data["clusters"].pop(cid, None)
+            for i in self.data["members"].get(cid, []):
+                if self.data["clips"].get(i, {}).get("source") == "cluster":
+                    del self.data["clips"][i]
+            self._op("verdict", by, cluster=cid, verdict="undo")
+            return
+        verify[cid] = {"verdict": verdict, "type": call_type, "by": by, "at": now()}
+        if verdict in ("same", "junk"):
+            name = call_type.strip() if verdict == "same" else "noise"
+            self.data["clusters"][cid] = {"name": name, "by": by, "at": now()}
+            self._label_members(cid, by)
+        self._op("verdict", by, cluster=cid, verdict=verdict, type=call_type)
+
     def merge(self, into, other, by: str) -> None:
         into, other = str(into), str(other)
         self.data["members"][into] += self.data["members"].pop(other)
@@ -109,8 +136,10 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
     mpath = DATA / f"catalog_matches_{lab.data['view']}.json"
     matches = json.loads(mpath.read_text()).get("clusters", {}) if mpath.exists() else {}
     cpath = DATA / "catalog" / "catalog.json"
+    allcat = json.loads(cpath.read_text()) if cpath.exists() else []
     catalog = [{k: m[k] for k in ("file", "type", "spectrogram", "source", "pods")}
-               for m in json.loads(cpath.read_text()) if m["source"] == "SFU"] if cpath.exists() else []
+               for m in allcat if m["source"] == "SFU"]
+    spec = {m["file"]: m["spectrogram"] for m in allcat}
     # per-call labels typed by hand (these win over the cluster name)
     hand = {i: v["label"] for i, v in lab.data["clips"].items() if v["source"] == "reviewed"}
     clusters = []
@@ -119,7 +148,8 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
             continue
         sites = meta.loc[ids].dataset.value_counts().head(3).to_dict()
         clusters.append({"id": cid, "size": len(ids), "name": lab.data["clusters"].get(cid, {}).get("name"),
-                         "catalog": matches.get(cid, []),
+                         "catalog": [{**m, "spectrogram": spec.get(m["file"])} for m in matches.get(cid, [])],
+                         "verdict": lab.data.get("verify", {}).get(cid),
                          "sites": sites, "montage": f"montages/{lab.data['view'].replace('+', '_')}/{int(cid):03d}.png",
                          "members": [{"id": i, "a": round(meta.t0[i] - meta.clip_t0[i], 3),
                                       "b": round(meta.t1[i] - meta.clip_t0[i], 3),
@@ -182,7 +212,8 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
         path, pd.read_parquet(DATA / f"clusters_{view}.parquet"), view)
     manifest = pd.read_parquet(DATA / "manifest.parquet")
     meta = manifest.set_index("id")
-    static = {"/": ROOT / "labeltool" / "index.html", "/app.js": ROOT / "labeltool" / "app.js"}
+    static = {"/": ROOT / "labeltool" / "index.html", "/app.js": ROOT / "labeltool" / "app.js",
+              "/verify": ROOT / "labeltool" / "verify.html"}
 
     class H(SimpleHTTPRequestHandler):
         def log_message(self, *a):
@@ -198,7 +229,7 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
         def do_GET(self):
             p = urlparse(self.path).path
             if p in static:
-                ctype = "text/html" if p == "/" else "text/javascript"
+                ctype = "text/javascript" if p.endswith(".js") else "text/html"
                 return self.send(200, static[p].read_bytes(), ctype + "; charset=utf-8")
             if p == "/api/state":
                 return self.send(200, json.dumps(build_state(lab, manifest)).encode(), "application/json")
@@ -231,6 +262,8 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
                     lab.review(body["ids"], body["label"], by)
                 elif op == "split":
                     lab.split(body["cluster"], body["ids"], by)
+                elif op == "verdict":
+                    lab.verdict(body["cluster"], body["verdict"], body.get("type"), by)
                 elif op == "merge":
                     lab.merge(body["into"], body["other"], by)
                 else:

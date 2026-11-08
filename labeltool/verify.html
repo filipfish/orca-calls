@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check Clusters</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#0b0d10; --panel:#12151a; --line:#232830; --text:#f2efe6; --dim:#8b919a; --accent:#ff5a28; --ok:#4fbf7a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Geist, system-ui, sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:18px; align-items:baseline; padding:14px 20px; border-bottom:1px solid var(--line); }
+header h1 { font-size:15px; font-weight:600; margin:0; }
+.stat { font:12px 'Geist Mono', monospace; color:var(--dim); }
+.stat b { color:var(--text); font-weight:500; }
+header a { color:var(--dim); margin-left:auto; font:12px 'Geist Mono', monospace; }
+main { max-width:1180px; margin:0 auto; padding:22px 20px 60px; }
+.q { font-size:22px; font-weight:600; margin:0 0 4px; }
+.q em { color:var(--accent); font-style:normal; }
+.sub { color:var(--dim); margin:0 0 18px; }
+.cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); gap:16px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+.card h3 { margin:0 0 10px; font-size:13px; font-weight:500; color:var(--dim); font-family:'Geist Mono', monospace; }
+.card h3 b { color:var(--text); font-weight:600; }
+.card img { width:100%; display:block; border-radius:6px; border:1px solid var(--line); background:#000; }
+.plays { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.btn { background:#1a1e25; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:8px 12px;
+  font:13px Geist, sans-serif; cursor:pointer; }
+.btn:hover { border-color:var(--dim); }
+.btn.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+kbd { font:11px 'Geist Mono', monospace; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:6px; }
+.decide { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0 8px; }
+.decide .btn { padding:12px 18px; font-size:15px; font-weight:600; }
+.yes { background:var(--ok); border-color:var(--ok); color:#06140b; }
+.no { background:var(--accent); border-color:var(--accent); color:#120804; }
+.yes kbd, .no kbd { color:inherit; border-color:currentColor; opacity:.7; }
+.hint { color:var(--dim); font-size:13px; }
+.done { padding:60px 0; text-align:center; }
+@media (max-width:760px) { .cols { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><h1>Check Clusters</h1><span class="stat" id="stats"></span><a href="/">Full labeler</a></header>
+<main id="main"><p class="hint">Loading…</p></main>
+<script>
+// Yes/no check: does this cluster sound like its suggested catalogue call?
+const MIN_SIM = 0.35;               // weaker suggestions are not worth a listener's time
+const audio = new Audio();
+const $ = id => document.getElementById(id);
+let state = null, cur = null, guess = 0, history = [], playToken = 0;
+
+async function api(op, body) {
+  const r = await fetch(op ? `/api/${op}` : '/api/state', op ? { method: 'POST', body: JSON.stringify(body) } : {});
+  if (!r.ok) { alert(await r.text()); return false; }
+  state = await r.json();
+  return true;
+}
+
+function queue() {
+  return state.clusters
+    .filter(c => !c.review && !c.name && !c.verdict && c.catalog && c.catalog.length && c.catalog[0].sim >= MIN_SIM)
+    .sort((a, b) => b.catalog[0].sim - a.catalog[0].sim);
+}
+
+function pick() {
+  const q = queue();
+  cur = q[0] || null; guess = 0;
+  render(q);
+}
+
+function play(src, el) {
+  playToken++;
+  document.querySelectorAll('.btn.on').forEach(b => b.classList.remove('on'));
+  if (el) el.classList.add('on');
+  audio.src = src; audio.currentTime = 0; audio.play();
+  audio.onended = () => el && el.classList.remove('on');
+}
+
+// catalogue call, then three of the cluster's strongest calls, back to back
+async function playAll() {
+  const token = ++playToken;
+  const seq = [['cat', `/catalog/${cur.catalog[guess].file}.mp3`]]
+    .concat(cur.members.slice(0, 3).map((m, i) => [`s${i}`, `/clips/${m.id}.wav`]));
+  for (const [id, src] of seq) {
+    if (token !== playToken) return;
+    document.querySelectorAll('.btn.on').forEach(b => b.classList.remove('on'));
+    $(id) && $(id).classList.add('on');
+    audio.src = src; audio.currentTime = 0;
+    await new Promise(res => { audio.onended = res; audio.onerror = res; audio.play().catch(res); });
+    await new Promise(res => setTimeout(res, 350));
+  }
+  document.querySelectorAll('.btn.on').forEach(b => b.classList.remove('on'));
+}
+
+function render(q) {
+  const named = state.clusters.filter(c => c.name).length;
+  const checked = state.clusters.filter(c => c.verdict).length;
+  $('stats').innerHTML = `<b>${q.length}</b> left to check · <b>${checked}</b> checked · <b>${named}</b> clusters named · <b>${state.named_clips}</b> calls labelled`;
+  if (!cur) {
+    $('main').innerHTML = `<div class="done"><p class="q">All the confident clusters are checked.</p>
+      <p class="sub">The rest have weak suggestions. Tell Claude you're done, or use the full labeler for the leftovers.</p>
+      ${history.length ? '<button class="btn" id="back">Undo last <kbd>B</kbd></button>' : ''}</div>`;
+    if ($('back')) $('back').onclick = undo;
+    return;
+  }
+  const g = cur.catalog[guess];
+  const pods = g.pods ? `${g.pods.replace(/ /g, '')} pod` : 'pods not listed';
+  $('main').innerHTML = `
+    <p class="q">Do these calls sound like <em>${g.type}</em>?</p>
+    <p class="sub">Cluster #${cur.id}, ${cur.size} calls. Suggestion ${guess + 1} of ${cur.catalog.length} (match ${g.sim.toFixed(2)}).
+      Say Same if most of them match. One or two odd calls are fine.</p>
+    <div class="cols">
+      <div class="card"><h3>Catalogue: <b>${g.type}</b> · ${pods}</h3>
+        ${g.spectrogram ? `<img src="/${g.spectrogram}" alt="Catalogue spectrogram of ${g.type}">` : ''}
+        <div class="plays"><button class="btn" id="cat">▶ Catalogue call<kbd>C</kbd></button></div></div>
+      <div class="card"><h3>Cluster <b>#${cur.id}</b> · strongest calls</h3>
+        <img src="/${cur.montage}" alt="Spectrograms of cluster ${cur.id}">
+        <div class="plays">${cur.members.slice(0, 6).map((m, i) =>
+          `<button class="btn" id="s${i}" data-src="/clips/${m.id}.wav">▶ ${i + 1}<kbd>${i + 1}</kbd></button>`).join('')}</div></div>
+    </div>
+    <div class="decide">
+      <button class="btn yes" id="same">Same<kbd>Y</kbd></button>
+      <button class="btn no" id="nope">Not same<kbd>N</kbd></button>
+      <button class="btn" id="junk">Junk, clicks or noise<kbd>J</kbd></button>
+      <button class="btn" id="skip">Can't tell<kbd>S</kbd></button>
+      <button class="btn" id="all">▶ Play catalogue + 3 calls<kbd>Space</kbd></button>
+      ${history.length ? '<button class="btn" id="back">Undo last<kbd>B</kbd></button>' : ''}
+    </div>
+    <p class="hint">Not same moves to the next suggestion. After the last one the cluster is left unnamed.</p>`;
+  $('cat').onclick = e => play(`/catalog/${g.file}.mp3`, e.currentTarget);
+  document.querySelectorAll('[data-src]').forEach(b => b.onclick = () => play(b.dataset.src, b));
+  $('same').onclick = () => decide('same', g.type);
+  $('nope').onclick = notSame;
+  $('junk').onclick = () => decide('junk');
+  $('skip').onclick = () => decide('skip');
+  $('all').onclick = playAll;
+  if ($('back')) $('back').onclick = undo;
+}
+
+async function decide(verdict, type) {
+  playToken++; audio.pause();
+  const cid = cur.id;
+  if (await api('verdict', { cluster: cid, verdict, type: type || null })) { history.push(cid); pick(); }
+}
+
+function notSame() {
+  if (guess + 1 < cur.catalog.length && cur.catalog[guess + 1].sim >= MIN_SIM * 0.6) {
+    playToken++; audio.pause(); guess++; render(queue());
+  } else decide('none');
+}
+
+async function undo() {
+  const cid = history.pop(); if (!cid) return;
+  playToken++; audio.pause();
+  if (await api('verdict', { cluster: cid, verdict: 'undo' })) {
+    cur = state.clusters.find(c => c.id === cid); guess = 0; render(queue());
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (!cur && e.key.toLowerCase() !== 'b') return;
+  const k = e.key.toLowerCase();
+  if (k === 'y') $('same').click();
+  else if (k === 'n') $('nope').click();
+  else if (k === 'j') $('junk').click();
+  else if (k === 's') $('skip').click();
+  else if (k === 'c') $('cat').click();
+  else if (k === 'b' && $('back')) $('back').click();
+  else if (k === ' ') { e.preventDefault(); playAll(); }
+  else if (/^[1-6]$/.test(k) && $('s' + (+k - 1))) $('s' + (+k - 1)).click();
+});
+
+api().then(ok => ok && pick());
+</script>
+</body>
+</html>

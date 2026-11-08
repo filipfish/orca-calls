@@ -127,3 +127,36 @@ def test_playable_wav_band_removes_out_of_band_hiss(tmp_path):
     y, _ = sf.read(io.BytesIO(playable_wav(f, band=(6500.0, 7500.0))))
     spec = np.abs(np.fft.rfft(y)) ** 2
     assert spec[6990:7010].sum() / spec.sum() > 0.5          # the tone now dominates
+
+
+def test_verdict_same_names_cluster(labels):
+    labels.verdict(0, "same", "S1", by="filip")
+    assert labels.data["clusters"]["0"]["name"] == "S1"
+    assert labels.data["clips"]["c0"]["label"] == "S1"
+    assert labels.data["verify"]["0"]["verdict"] == "same"
+
+
+def test_verdict_junk_names_noise_and_none_leaves_unnamed(labels):
+    labels.verdict(0, "junk", None, by="filip")
+    assert labels.data["clusters"]["0"]["name"] == "noise"
+    labels.verdict(1, "none", None, by="filip")
+    labels.verdict(2, "skip", None, by="filip")
+    assert "1" not in labels.data["clusters"] and "2" not in labels.data["clusters"]
+    assert "c3" not in labels.data["clips"]
+    assert {labels.data["verify"][k]["verdict"] for k in ("1", "2")} == {"none", "skip"}
+
+
+def test_verdict_undo_clears_name_but_keeps_hand_labels(labels):
+    labels.review(["c1"], "S2i", by="filip")
+    labels.verdict(0, "same", "S1", by="filip")
+    labels.verdict(0, "undo", None, by="filip")
+    assert "0" not in labels.data["clusters"] and "0" not in labels.data["verify"]
+    assert "c0" not in labels.data["clips"]
+    assert labels.data["clips"]["c1"]["label"] == "S2i"
+
+
+def test_verdict_rejects_bad_input(labels):
+    with pytest.raises(ValueError):
+        labels.verdict(0, "maybe", None, by="filip")
+    with pytest.raises(ValueError):
+        labels.verdict(0, "same", "", by="filip")
