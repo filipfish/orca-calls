@@ -73,6 +73,12 @@ class Labels:
         self.data["clips"][clip_id] = {"label": None, "source": "rejected", "by": by, "at": now()}
         self._op("reject", by, clip=clip_id)
 
+    def review(self, ids: list, label: str, by: str) -> None:
+        """Label individual clips by hand (active-learning queue). Reviewed labels win over cluster names."""
+        for i in ids:
+            self.data["clips"][i] = {"label": label.strip(), "source": "reviewed", "by": by, "at": now()}
+        self._op("review", by, clips=list(ids), label=label.strip())
+
     def split(self, cid, ids: list, by: str) -> int:
         cid = str(cid)
         new = max([int(k) for k in self.data["members"]] + [int(k) for k in self.data["clusters"]] + [-1]) + 1
@@ -105,6 +111,18 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
                          "members": [{"id": i, "a": round(meta.t0[i] - meta.clip_t0[i], 3),
                                       "b": round(meta.t1[i] - meta.clip_t0[i], 3),
                                       "site": meta.dataset[i], "utc": meta.utc[i][:16]} for i in ids[:60]]})
+    review_path = DATA / "review.json"
+    if review_path.exists():
+        done = {i for i, v in lab.data["clips"].items() if v["source"] in ("reviewed", "rejected")}
+        queue = [r for r in json.loads(review_path.read_text()) if r["id"] in meta.index and r["id"] not in done]
+        if queue:
+            clusters.insert(0, {"id": "review", "size": len(queue), "name": None, "review": True,
+                                "sites": meta.loc[[r["id"] for r in queue]].dataset.value_counts().head(3).to_dict(),
+                                "montage": None,
+                                "members": [{"id": r["id"], "a": round(meta.t0[r["id"]] - meta.clip_t0[r["id"]], 3),
+                                             "b": round(meta.t1[r["id"]] - meta.clip_t0[r["id"]], 3),
+                                             "site": meta.dataset[r["id"]],
+                                             "utc": f"guess {r['guess']} {r['prob']:.0%}"} for r in queue[:60]]})
     named = sum(1 for v in lab.data["clips"].values() if v["label"])
     return {"view": lab.data["view"], "clusters": clusters, "named_clips": named,
             "rejected": sum(1 for v in lab.data["clips"].values() if v["source"] == "rejected")}
@@ -151,6 +169,8 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
                 elif op == "reject":
                     for i in body["ids"]:
                         lab.reject(i, by)
+                elif op == "review":
+                    lab.review(body["ids"], body["label"], by)
                 elif op == "split":
                     lab.split(body["cluster"], body["ids"], by)
                 elif op == "merge":

@@ -18,27 +18,32 @@ function render() {
   $('stats').innerHTML = `view <b>${state.view}</b> · <b>${state.clusters.length}</b> clusters · ` +
     `<b>${state.named_clips}</b> clips named · <b>${state.rejected}</b> rejected`;
   $('list').innerHTML = state.clusters.map(c =>
-    `<button class="${c.id === cur ? 'on' : ''}" data-id="${c.id}"><span>#${c.id} <span class="nm">${c.name || ''}</span></span><span>${c.size}</span></button>`).join('');
+    `<button class="${c.id === cur ? 'on' : ''}" data-id="${c.id}"><span>${c.review ? 'Review' : '#' + c.id} <span class="nm">${c.name || ''}</span></span><span>${c.size}</span></button>`).join('');
   const c = state.clusters.find(c => c.id === cur);
   if (!c) { $('main').innerHTML = '<div class="empty">No clusters.</div>'; return; }
   const others = state.clusters.filter(o => o.id !== c.id).map(o => `<option value="${o.id}">#${o.id} ${o.name || ''} (${o.size})</option>`).join('');
   $('main').innerHTML = `
-    <div class="bar"><h2>Cluster #${c.id}</h2>
+    <div class="bar"><h2>${c.review ? 'Review queue' : `Cluster #${c.id}`}</h2>
       <input id="name" list="types" placeholder="Call type, e.g. S1" value="${c.name || ''}" style="width:180px">
-      <button class="btn pri" id="save">Name cluster</button>
+      <button class="btn pri" id="save">${c.review ? 'Label selected' : 'Name cluster'}</button>
       <span class="sites">${c.size} calls · ${Object.entries(c.sites).map(([k, v]) => `${k} ${v}`).join(' · ')}</span></div>
-    <img class="montage" src="/${c.montage}" alt="Spectrograms of the strongest members of cluster ${c.id}">
+    ${c.montage ? `<img class="montage" src="/${c.montage}" alt="Spectrograms of the strongest members of cluster ${c.id}">`
+      : '<div class="hint">Review queue: calls the classifier is least sure about. Select tiles, type their call type, press Label selected.</div>'}
     <div class="bar">
-      <button class="btn" id="split">Split selected into new cluster</button>
+      ${c.review ? '' : '<button class="btn" id="split">Split selected into new cluster</button>'}
       <button class="btn" id="reject">Reject selected</button>
       <select id="other"><option value="">Merge another cluster into this…</option>${others}</select>
       <span class="sites" id="selcount">0 selected</span></div>
     <div class="hint">Click a tile to select it, ▶ to listen. Showing the ${c.members.length} strongest members.</div>
     <div class="grid">${c.members.map(m =>
       `<div class="tile" data-id="${m.id}" data-a="${m.a}" data-b="${m.b}"><button class="play" aria-label="Play">▶</button><span>${m.site}<br>${m.utc}</span></div>`).join('')}</div>`;
-  $('save').onclick = () => { const n = $('name').value.trim(); if (n) api('name', { cluster: c.id, name: n }); };
+  $('save').onclick = () => {
+    const n = $('name').value.trim(); if (!n) return;
+    if (c.review) { if (sel.size) api('review', { ids: [...sel], label: n }); }
+    else api('name', { cluster: c.id, name: n });
+  };
   $('name').onkeydown = e => { if (e.key === 'Enter') $('save').click(); };
-  $('split').onclick = () => sel.size && api('split', { cluster: c.id, ids: [...sel] });
+  if ($('split')) $('split').onclick = () => sel.size && api('split', { cluster: c.id, ids: [...sel] });
   $('reject').onclick = () => sel.size && api('reject', { ids: [...sel] });
   $('other').onchange = e => e.target.value && confirm(`Merge #${e.target.value} into #${c.id}?`) && api('merge', { into: c.id, other: e.target.value });
 }

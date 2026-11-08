@@ -82,6 +82,19 @@ def load_features(ids: list, view: str) -> np.ndarray:
     return np.hstack([E, Cm]).astype(np.float32)
 
 
+def write_review_queue(model, labels: dict, n: int = 100) -> None:
+    """The n unlabeled calls the classifier is least sure about, for the label tool."""
+    ids = json.loads((DATA / "emb_ids.json").read_text())
+    done = {i for i, v in labels["clips"].items() if v.get("source") in ("reviewed", "rejected", "cluster")}
+    todo = [i for i in ids if i not in done]
+    if not todo:
+        return
+    k, p, rel = model.scores(load_features(todo, labels["view"]))
+    order = np.argsort(p)[:n]
+    queue = [{"id": todo[j], "guess": model.classes[k[j]], "prob": float(p[j])} for j in order]
+    (DATA / "review.json").write_text(json.dumps(queue))
+
+
 def main() -> None:
     labels = json.loads((DATA / "labels.json").read_text())
     named = {i: v["label"] for i, v in labels["clips"].items() if v.get("label")}
@@ -94,6 +107,7 @@ def main() -> None:
     joblib.dump(model, ROOT / "models" / "calltype.joblib")
     (ROOT / "reports" / "eval.md").write_text(report_markdown(res))
     (ROOT / "reports" / "eval.json").write_text(json.dumps(res, indent=1))
+    write_review_queue(model, labels)
     print(report_markdown(res))
 
 

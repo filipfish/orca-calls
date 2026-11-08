@@ -55,3 +55,13 @@ def test_atomic_write_and_reload(labels, tmp_path):
     again = Labels.load(tmp_path / "labels.json")
     assert again.data == labels.data
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_review_labels_single_clips(labels):
+    labels.name_cluster(0, "S1", by="filip")
+    labels.review(["c1", "c8"], "S3", by="filip")
+    assert labels.data["clips"]["c1"] == {**labels.data["clips"]["c1"], "label": "S3", "source": "reviewed"}
+    assert labels.data["clips"]["c8"]["label"] == "S3"
+    # renaming the cluster later must not overwrite a reviewed clip
+    labels.name_cluster(0, "S2i", by="filip")
+    assert labels.data["clips"]["c1"]["label"] == "S3" and labels.data["clips"]["c0"]["label"] == "S2i"
