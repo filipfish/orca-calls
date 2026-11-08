@@ -1,7 +1,7 @@
 """Local label tool: name, split, merge and reject call clusters.
 
-    python -m orcacalls.labelserve [--view perch] [--port 8765]
-Serves http://127.0.0.1:8765 (not opened automatically). Writes data/labels.json.
+    python -m orcacalls.labelserve [--view perch] [--port 8790]
+Serves http://127.0.0.1:8790 (not opened automatically). Writes data/labels.json.
 """
 import argparse
 import json
@@ -168,7 +168,7 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--view")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--by", default="filip")
     ap.add_argument("--labels", default=str(DATA / "labels.json"))
     a = ap.parse_args()

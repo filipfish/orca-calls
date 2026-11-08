@@ -108,7 +108,7 @@
 
 - [ ] **Step 1: Failing tests.** `test_name_cluster` (POST name; every member clip gets source "cluster"); `test_reject_clip`; `test_split` (split cluster into two lists gives two new ids); `test_merge`; `test_atomic_write` (file is valid JSON after each op).
 - [ ] **Step 2:** fails.
-- [ ] **Step 3: Implement.** Stdlib `http.server` on 127.0.0.1:8765, static page in the Fathom visual style, cluster list with montage, playable clips, name field, split by click-select, merge by drag, reject per clip. Writes are tmp-then-rename. Not opened automatically.
+- [ ] **Step 3: Implement.** Stdlib `http.server` on 127.0.0.1:8790, static page in the Fathom visual style, cluster list with montage, playable clips, name field, split by click-select, merge by drag, reject per clip. Writes are tmp-then-rename. Not opened automatically.
 - [ ] **Step 4:** tests pass; serve and load the page headless, screenshot one cluster.
 - [ ] **Step 5:** commit. **Stop here until the user names clusters.**
 
