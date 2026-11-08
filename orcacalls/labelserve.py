@@ -102,9 +102,10 @@ class Labels:
 def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
     meta = manifest.set_index("id")
     mpath = DATA / f"catalog_matches_{lab.data['view']}.json"
-    matches = json.loads(mpath.read_text()) if mpath.exists() else {}
+    matches = json.loads(mpath.read_text()).get("clusters", {}) if mpath.exists() else {}
     cpath = DATA / "catalog" / "catalog.json"
-    catalog = [{k: m[k] for k in ("file", "type", "spectrogram")} for m in json.loads(cpath.read_text())] if cpath.exists() else []
+    catalog = [{k: m[k] for k in ("file", "type", "spectrogram", "source", "pods")}
+               for m in json.loads(cpath.read_text()) if m["source"] == "SFU"] if cpath.exists() else []
     clusters = []
     for cid, ids in sorted(lab.data["members"].items(), key=lambda kv: -len(kv[1])):
         if not ids:

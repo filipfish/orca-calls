@@ -1,0 +1,36 @@
+# Southern Resident call types and the pods recorded using them.
+# Source: Ford, J.K.B., Deecke, V.B. & Pilkington, J.F. 2026. Dialects of Killer Whales in Coastal
+# Northeastern Pacific Waters: A Catalogue of Call Types [Interactive call library].
+# https://orca.research.sfu.ca/call-library (retrieved 2026-11-08).
+# Contains information licensed under the Open Government Licence - Canada 2.0.
+call_type,clan,pods,samples,source
+S1,J,J L,4,SFU
+S2i,J,J,3,SFU
+S2ii,J,J,4,SFU
+S2iii,J,L,5,SFU
+S3,J,J,3,SFU
+S4,J,J,4,SFU
+S5,J,J,2,SFU
+S6,J,J,2,SFU
+S7,J,J,4,SFU
+S8i,J,J L,5,SFU
+S8ii,J,L,1,SFU
+S9,J,J,3,SFU
+S10,J,J K L,4,SFU
+S12,J,J,5,SFU
+S13,J,J K L,4,SFU
+S14,J,J,2,SFU
+S16,J,K L,4,SFU
+S17,J,K L,6,SFU
+S18,J,L,4,SFU
+S19,J,L,9,SFU
+S22,J,L,8,SFU
+S31,J,L,5,SFU
+S33,J,L,3,SFU
+S36,J,K L,4,SFU
+S37i,J,J,3,SFU
+S37ii,J,K L,4,SFU
+S40,J,L,3,SFU
+S41,J,J,5,SFU
+S42,J,J L,3,SFU
+S44,J,J,7,SFU

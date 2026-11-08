@@ -1,6 +1,6 @@
 import numpy as np
 
-from orcacalls.catalog import match_cluster, type_name
+from orcacalls.catalog import type_name
 
 
 def test_type_name():
@@ -10,17 +10,34 @@ def test_type_name():
     assert type_name("FO-S22-b.mp3") == "S22"
 
 
-def test_match_ranks_closest_reference_first():
-    ramp = np.linspace(0, 12, 40)
-    refs = {"S1": ramp, "S16": -ramp, "S19": np.zeros(40)}
-    members = [ramp + 0.2, ramp - 0.3, ramp + np.random.default_rng(0).normal(0, 0.2, 40)]
-    m = match_cluster(members, refs, k=3)
-    assert [x["type"] for x in m] == ["S1", "S19", "S16"]
-    assert m[0]["dtw"] < 0.5
+def test_norm_type():
+    from orcacalls.catalog import norm_type
+    assert norm_type("S01") == "S1"
+    assert norm_type("S02iii") == "S2iii"
+    assert norm_type("S37ii") == "S37ii"
+    assert norm_type("S10") == "S10"
 
 
-def test_match_tolerates_octave_errors():
-    shape = np.sin(np.linspace(0, 3, 40)) * 4
-    refs = {"S16": shape + 12, "S1": np.linspace(-6, 6, 40)}  # reference traced an octave high
-    m = match_cluster([shape, shape + 0.3], refs, k=2)
-    assert m[0]["type"] == "S16" and m[0]["dtw"] < 0.5
+def test_repertoire_rows(tmp_path):
+    from orcacalls.catalog import repertoire_rows
+    calls = [{"call_type": "S01", "clan": "J", "pod": ["J", "L"]},
+             {"call_type": "S01", "clan": "J", "pod": ["J"]},
+             {"call_type": "S19", "clan": "J", "pod": ["L"]}]
+    rows = repertoire_rows(calls)
+    assert rows == [
+        {"call_type": "S1", "clan": "J", "pods": "J L", "samples": 2, "source": "SFU"},
+        {"call_type": "S19", "clan": "J", "pods": "L", "samples": 1, "source": "SFU"},
+    ]
+
+
+def test_match_embeddings_best_per_type():
+    from orcacalls.catalog import match_embeddings
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(0, 1, 16), rng.normal(0, 1, 16)
+    refs = np.stack([a, a + 0.1, b, -a])
+    types = ["S1", "S1", "S16", "S19"]
+    members = np.stack([a + rng.normal(0, 0.05, 16) for _ in range(5)])
+    m = match_embeddings(members, refs, types, k=3)
+    assert [x["type"] for x in m][0] == "S1" and len(m) == 3
+    assert len({x["type"] for x in m}) == 3
+    assert m[0]["sim"] > m[1]["sim"]

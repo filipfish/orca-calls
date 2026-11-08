@@ -11,7 +11,8 @@
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Geist, system-ui, sans-serif; }
 header { display:flex; gap:24px; align-items:baseline; padding:14px 20px; border-bottom:1px solid var(--line); }
-header h1 { font-size:15px; font-weight:600; margin:0; }
+header h1 { font-size:15px; font-weight:600; margin:0; white-space:nowrap; }
+header { flex-wrap:wrap; }
 header .stat { font:12px 'Geist Mono', monospace; color:var(--dim); }
 header .stat b { color:var(--text); font-weight:500; }
 .wrap { display:grid; grid-template-columns:260px 1fr; height:calc(100vh - 49px); }
@@ -46,7 +47,8 @@ input, select, .btn { background:var(--panel); color:var(--text); border:1px sol
 </style>
 </head>
 <body>
-<header><h1>Call Labeler</h1><span class="stat" id="stats"></span></header>
+<header><h1>Call Labeler</h1><span class="stat" id="stats"></span>
+  <span class="stat" style="margin-left:auto">Reference calls: Ford, Deecke &amp; Pilkington 2026, SFU call library. Contains information licensed under the Open Government Licence – Canada 2.0.</span></header>
 <div class="wrap">
   <aside id="list"></aside>
   <main id="main"><div class="empty">Loading clusters…</div></main>
