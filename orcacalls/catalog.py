@@ -98,11 +98,20 @@ def _unit_centered(E: np.ndarray) -> np.ndarray:
     return X / (np.linalg.norm(X, axis=1, keepdims=True) + 1e-12)
 
 
-def match_embeddings(members: np.ndarray, refs: np.ndarray, types: list, k: int = 3) -> list:
+def match_embeddings(members: np.ndarray, refs: np.ndarray, types: list, k: int = 3,
+                     domain: np.ndarray | None = None) -> list:
     """Cosine similarity of the cluster's mean (unit, domain-centred) embedding to each reference;
     the best reference per call type. Leave-one-out on the SFU catalogue with AVES: top-1 57%, top-3 81%
-    (pitch-contour DTW: 11% and 26%)."""
-    M, R = _unit_centered(members), _unit_centered(refs)
+    (pitch-contour DTW: 11% and 26%).
+
+    domain: embeddings of the whole recording set the members come from. Members are centred on
+    its mean. A cluster is mostly one call type, so centring it on its own mean would cancel the
+    shared signal that identifies it (the old behaviour: the mean vector had norm ~0.03)."""
+    R = _unit_centered(refs)
+    D = np.asarray(domain if domain is not None else members, np.float64)
+    mu = (D / (np.linalg.norm(D, axis=1, keepdims=True) + 1e-12)).mean(0)
+    M = members / (np.linalg.norm(members, axis=1, keepdims=True) + 1e-12) - mu
+    M /= np.linalg.norm(M, axis=1, keepdims=True) + 1e-12
     c = M.mean(0)
     c /= np.linalg.norm(c) + 1e-12
     sim = R @ c
@@ -219,7 +228,7 @@ def match(view: str, per_cluster: int = 60) -> None:
     for c, g in cl[cl.cluster >= 0].sort_values("strength", ascending=False).groupby("cluster"):
         rows = [pos[i] for i in g.id.head(per_cluster) if i in pos]
         if rows:
-            top = match_embeddings(E[rows], R, types, k=3)
+            top = match_embeddings(E[rows], R, types, k=3, domain=E)
             out[str(int(c))] = [{"type": t["type"], "file": meta[t["ref"]]["file"], "pods": meta[t["ref"]]["pods"],
                                  "sim": t["sim"]} for t in top]
     (DATA / f"catalog_matches_{view}.json").write_text(json.dumps({"model": name, "clusters": out}, indent=1))
