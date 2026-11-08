@@ -139,8 +139,8 @@ def montage(view: str, cluster: int, rows: pd.DataFrame, out: Path) -> None:
         f, t, S = spectrogram(x, sr, nperseg=1024, noverlap=896)
         keep = (f >= 300) & (f <= 12000)
         S = 10 * np.log10(S[keep] + 1e-14)
-        lo, hi = np.percentile(S, [50, 99.7])
-        ax.pcolormesh(t, f[keep], S, vmin=lo, vmax=hi, cmap="magma", shading="auto")
+        S = S - np.median(S, axis=1, keepdims=True)  # whiten: remove each band's background level
+        ax.pcolormesh(t, f[keep], S, vmin=3, vmax=max(9.0, np.percentile(S, 99.5)), cmap="magma", shading="auto")
         ax.set_yscale("log")
         ax.axvspan(r.t0 - r.clip_t0, r.t1 - r.clip_t0, color="#ff5a28", alpha=0.08)
     fig.suptitle(f"{view} cluster {cluster} ({len(rows)} shown)", color="#f2efe6", fontsize=10)

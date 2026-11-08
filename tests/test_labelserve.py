@@ -1,0 +1,57 @@
+import json
+
+import pandas as pd
+import pytest
+
+from orcacalls.labelserve import Labels
+
+
+@pytest.fixture
+def labels(tmp_path):
+    clusters = pd.DataFrame({"id": [f"c{i}" for i in range(9)],
+                             "cluster": [0, 0, 0, 1, 1, 1, 2, 2, -1],
+                             "strength": [0.9] * 9})
+    return Labels.create(tmp_path / "labels.json", clusters, view="perch")
+
+
+def test_name_cluster(labels):
+    labels.name_cluster(0, "S1", by="filip")
+    for i in ("c0", "c1", "c2"):
+        assert labels.data["clips"][i] == {**labels.data["clips"][i], "label": "S1", "source": "cluster"}
+    assert labels.data["clusters"]["0"]["name"] == "S1"
+    assert "c3" not in labels.data["clips"]
+
+
+def test_reject_clip(labels):
+    labels.name_cluster(0, "S1", by="filip")
+    labels.reject("c1", by="filip")
+    assert labels.data["clips"]["c1"]["source"] == "rejected"
+    assert labels.data["clips"]["c1"]["label"] is None
+    assert "c1" not in labels.data["members"]["0"]
+
+
+def test_split(labels):
+    labels.name_cluster(1, "S2i", by="filip")
+    new = labels.split(1, ["c5"], by="filip")
+    assert labels.data["members"][str(new)] == ["c5"]
+    assert labels.data["members"]["1"] == ["c3", "c4"]
+    assert "c5" not in labels.data["clips"]  # moved clips lose the cluster name
+    assert new not in (0, 1, 2)
+
+
+def test_merge(labels):
+    labels.name_cluster(1, "S4", by="filip")
+    labels.merge(1, 2, by="filip")
+    assert "2" not in labels.data["members"]
+    assert labels.data["members"]["1"] == ["c3", "c4", "c5", "c6", "c7"]
+    assert labels.data["clips"]["c7"]["label"] == "S4"
+
+
+def test_atomic_write_and_reload(labels, tmp_path):
+    labels.name_cluster(0, "S1", by="filip")
+    labels.split(0, ["c0"], by="filip")
+    d = json.loads((tmp_path / "labels.json").read_text())
+    assert d["clusters"]["0"]["name"] == "S1" and len(d["ops"]) == 2
+    again = Labels.load(tmp_path / "labels.json")
+    assert again.data == labels.data
+    assert not list(tmp_path.glob("*.tmp"))

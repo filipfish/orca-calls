@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call Labeler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#0b0d10; --panel:#12151a; --line:#232830; --text:#f2efe6; --dim:#8b919a; --accent:#ff5a28; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Geist, system-ui, sans-serif; }
+header { display:flex; gap:24px; align-items:baseline; padding:14px 20px; border-bottom:1px solid var(--line); }
+header h1 { font-size:15px; font-weight:600; margin:0; }
+header .stat { font:12px 'Geist Mono', monospace; color:var(--dim); }
+header .stat b { color:var(--text); font-weight:500; }
+.wrap { display:grid; grid-template-columns:260px 1fr; height:calc(100vh - 49px); }
+aside { border-right:1px solid var(--line); overflow:auto; }
+aside button { all:unset; display:flex; justify-content:space-between; width:100%; padding:8px 16px; cursor:pointer;
+  font:12px 'Geist Mono', monospace; color:var(--dim); border-bottom:1px solid #161a20; box-sizing:border-box; }
+aside button.on { background:var(--panel); color:var(--text); box-shadow:inset 3px 0 var(--accent); }
+aside button .nm { color:var(--accent); }
+main { overflow:auto; padding:18px 22px 60px; }
+.bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+.bar h2 { font-size:18px; margin:0 12px 0 0; font-weight:600; }
+input, select, .btn { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px;
+  padding:7px 10px; font:13px Geist, sans-serif; }
+.btn { cursor:pointer; } .btn:hover { border-color:var(--dim); }
+.btn.pri { background:var(--accent); border-color:var(--accent); color:#120804; font-weight:600; }
+.sites { font:12px 'Geist Mono', monospace; color:var(--dim); }
+.montage { width:100%; max-width:1000px; border-radius:8px; border:1px solid var(--line); display:block; margin-bottom:16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+.tile { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px; font:11px 'Geist Mono', monospace;
+  color:var(--dim); display:flex; gap:8px; align-items:center; cursor:pointer; user-select:none; }
+.tile.sel { border-color:var(--accent); color:var(--text); }
+.tile.playing { box-shadow:0 0 0 1px var(--accent) inset; }
+.play { all:unset; width:26px; height:26px; border-radius:50%; background:#1d222a; display:grid; place-items:center; color:var(--text); flex:none; }
+.hint { color:var(--dim); font-size:12px; margin:18px 0 6px; }
+.empty { color:var(--dim); padding:40px; }
+@media (max-width:700px) { .wrap { grid-template-columns:1fr; height:auto; } aside { max-height:30vh; } }
+</style>
+</head>
+<body>
+<header><h1>Call Labeler</h1><span class="stat" id="stats"></span></header>
+<div class="wrap">
+  <aside id="list"></aside>
+  <main id="main"><div class="empty">Loading clusters…</div></main>
+</div>
+<datalist id="types"></datalist>
+<script src="app.js"></script>
+</body>
+</html>
