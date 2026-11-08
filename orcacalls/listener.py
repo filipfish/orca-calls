@@ -3,7 +3,8 @@
     python -m orcacalls.listener [--port 8766]
 
 Each node's HLS playlist (10 s AAC segments) is polled every 10 s. New segments are decoded to
-16 kHz, cut into 3 s windows and scored by PODS-AI on a single thread. If scoring falls behind,
+16 kHz, cut into 3 s windows and scored by PODS-AI on a single thread. A detection is logged only
+when the same node has two positive windows of the same class within 60 s. If scoring falls behind,
 the oldest waiting windows are dropped and counted, so CPU stays near one core. Resident
 detections are saved as clips; when models/calltype.joblib exists they also get a call type and
 a running pod guess. Everything stays on this Mac: data/live.sqlite, data/live/clips/, and a
@@ -128,6 +129,25 @@ class DropQueue:
         return len(self.q)
 
 
+class Confirmer:
+    """Release detections only after min_hits windows of the same class on the same node within
+    window_s seconds (the rule Orcasound's PODS-AI uses), so single noisy windows are not logged."""
+
+    def __init__(self, window_s: float = 60, min_hits: int = 2):
+        self.window_s, self.min_hits = window_s, min_hits
+        self.pending = collections.defaultdict(list)  # (node, label) -> [(t, item, released)]
+
+    def add(self, node: str, label: str, t: float, item) -> list:
+        hits = [h for h in self.pending[(node, label)] if t - h[0] <= self.window_s] + [[t, item, False]]
+        self.pending[(node, label)] = hits
+        if len(hits) < self.min_hits:
+            return []
+        out = [h[1] for h in hits if not h[2]]
+        for h in hits:
+            h[2] = True
+        return out
+
+
 def open_db(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path, check_same_thread=False)
     db.execute("""create table if not exists events (node text, utc real, label text, score real, clip text,
@@ -200,6 +220,7 @@ def score_loop(q: DropQueue, db, stats: dict, stop: threading.Event) -> None:
     ri = det.labels.index("resident")
     clf = Classifier() if (ROOT / "models" / "calltype.joblib").exists() else None
     (DATA / "live" / "clips").mkdir(parents=True, exist_ok=True)
+    confirm = Confirmer()
     while not stop.is_set():
         batch = [b for b in (q.get(timeout=1) for _ in range(1)) if b]
         while batch and len(batch) < 8 and len(q):
@@ -214,16 +235,17 @@ def score_loop(q: DropQueue, db, stats: dict, stop: threading.Event) -> None:
             k = int(p.argmax())
             stats["last"][node] = {"t": t, "label": det.labels[k], "p": round(float(p[k]), 3)}
             if det.labels[k] in ("resident", "transient", "humpback") and p[k] >= THRESHOLD:
-                clip = DATA / "live" / "clips" / f"{node}_{int(t)}.wav"
-                sf.write(clip, w, SR, subtype="FLOAT")
-                call_type = prob = pods = None
-                if clf and k == ri:
-                    try:
-                        call_type, prob, pods = clf(node, t, w, clip)
-                    except Exception:  # noqa: BLE001
-                        pass
-                save_event(db, node, t, det.labels[k], round(float(p[k]), 4), str(clip.relative_to(ROOT)),
-                           call_type, prob, pods)
+                for node_, t_, w_, k_, score in confirm.add(node, det.labels[k], t, (node, t, w, k, float(p[k]))):
+                    clip = DATA / "live" / "clips" / f"{node_}_{int(t_)}.wav"
+                    sf.write(clip, w_, SR, subtype="FLOAT")
+                    call_type = prob = pods = None
+                    if clf and k_ == ri:
+                        try:
+                            call_type, prob, pods = clf(node_, t_, w_, clip)
+                        except Exception:  # noqa: BLE001
+                            pass
+                    save_event(db, node_, t_, det.labels[k_], round(score, 4), str(clip.relative_to(ROOT)),
+                               call_type, prob, pods)
 
 
 def status_page(states: dict, q: DropQueue, stats: dict, db) -> str:

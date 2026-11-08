@@ -77,3 +77,14 @@ def test_sliding_playlist_uses_sequence_and_clock():
     # without a clock tag, the media sequence still places segments after the stream start
     plain = parse_m3u8(SLIDING.replace("#EXT-X-PROGRAM-DATE-TIME:2026-11-08T03:11:34.831-0800\n", ""))
     assert plain[0].utc is None and abs(plain[0].offset - 1148 * 10.0053) < 1e-6
+
+
+def test_confirmer_needs_two_hits_in_a_minute():
+    from orcacalls.listener import Confirmer
+    c = Confirmer(window_s=60, min_hits=2)
+    assert c.add("n", "resident", 0.0, "a") == []
+    assert c.add("n", "resident", 90.0, "b") == []  # first hit expired
+    assert c.add("n", "resident", 120.0, "c") == ["b", "c"]  # both released together
+    assert c.add("n", "resident", 125.0, "d") == ["d"]  # already confirmed: released at once
+    assert c.add("n", "transient", 126.0, "e") == []  # classes and nodes are counted separately
+    assert c.add("m", "resident", 126.0, "f") == []
