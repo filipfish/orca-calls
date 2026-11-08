@@ -1,0 +1,23 @@
+[project]
+name = "orcacalls"
+version = "0.1.0"
+description = "Southern Resident killer whale call-type and pod classifier"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy",
+  "pandas",
+  "pyarrow",
+  "soundfile",
+  "requests",
+  "scipy",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

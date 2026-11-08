@@ -14,7 +14,7 @@
 
 - Call rows: `Ecotype == "SRKW"`, `AnnotationLevel == "Call"`, `KW_certain == 1`.
 - WAV: range-request only the call plus 0.5 s padding on each side. FLAC: download whole, slice, delete.
-- Clips stored as 32 kHz mono 16-bit WAV at `data/clips/<id>.wav`; manifest at `data/manifest.parquet`.
+- Clips stored as 32 kHz mono 32-bit float WAV (quiet 24-bit sources lose detail at 16-bit) at `data/clips/<id>.wav`; manifest at `data/manifest.parquet`.
 - Never stop or restart the Subliminal SMP server. Heavy stages run under `nice -n 10` with `OMP_NUM_THREADS=4`, `torch.set_num_threads(4)`, and peak RSS under 5 GB.
 - Headless: nothing opens a window or browser. The label tool binds 127.0.0.1 only.
 - Classes need at least 30 labeled examples; the rest fold into "unknown".
