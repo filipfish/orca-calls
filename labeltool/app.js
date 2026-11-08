@@ -25,7 +25,8 @@ function render() {
   $('main').innerHTML = `
     <div class="bar"><h2>${c.review ? 'Review queue' : `Cluster #${c.id}`}</h2>
       <input id="name" list="types" placeholder="Call type, e.g. S1" value="${c.name || ''}" style="width:180px">
-      <button class="btn pri" id="save">${c.review ? 'Label selected' : 'Name cluster'}</button>
+      <button class="btn pri" id="save">${c.review ? 'Label selected' : 'Name whole cluster'}</button>
+      ${c.review ? '' : '<button class="btn pri" id="labelsel">Label selected calls only</button>'}
       <span class="sites">${c.size} calls · ${Object.entries(c.sites).map(([k, v]) => `${k} ${v}`).join(' · ')}</span></div>
     ${c.catalog && c.catalog.length ? `<div class="bar cat"><span class="sites">Sounds most like (a hint: on clean catalogue calls the top guess is right about 6 times in 10):</span>${c.catalog.map(m =>
       `<button class="btn chip" data-cat="${m.file}" data-type="${m.type}">▶ ${m.type} <span class="sites">${m.pods ? m.pods.replace(/ /g, '') + ' pod' : ''}</span></button>`).join('')}
@@ -39,15 +40,20 @@ function render() {
       <button class="btn" id="reject">Reject selected</button>
       <select id="other"><option value="">Merge another cluster into this…</option>${others}</select>
       <span class="sites" id="selcount">0 selected</span></div>
-    <div class="hint">Click a tile to select it, ▶ to listen. Showing the ${c.members.length} strongest members.</div>
+    <div class="hint">Click a tile to select it, ▶ to listen. Showing the ${c.members.length} strongest members.
+      Mixed cluster? Select the calls of one type, type the name, press <b>Label selected calls only</b>. Repeat per type. Only use <b>Name whole cluster</b> when nearly every call is the same type: it labels all ${c.size} calls, including ones not shown.</div>
     <div class="grid">${c.members.map(m =>
-      `<div class="tile" data-id="${m.id}" data-a="${m.a}" data-b="${m.b}"><button class="play" aria-label="Play">▶</button><span>${m.site}<br>${m.utc}</span></div>`).join('')}</div>`;
+      `<div class="tile" data-id="${m.id}" data-a="${m.a}" data-b="${m.b}"><button class="play" aria-label="Play">▶</button><span>${m.label ? `<b class="lab">${m.label}</b><br>` : ''}${m.site}<br>${m.utc}</span></div>`).join('')}</div>`;
   if ($('drawer')) $('drawer').onclick = () => { $('catalog').hidden = !$('catalog').hidden; };
   if (location.hash === '#catalog' && $('catalog')) $('catalog').hidden = false;
   $('save').onclick = () => {
     const n = $('name').value.trim(); if (!n) return;
     if (c.review) { if (sel.size) api('review', { ids: [...sel], label: n }); }
     else api('name', { cluster: c.id, name: n });
+  };
+  if ($('labelsel')) $('labelsel').onclick = () => {
+    const n = $('name').value.trim(); if (!n || !sel.size) return alert('Select some calls and type a name first');
+    api('review', { ids: [...sel], label: n });
   };
   $('name').onkeydown = e => { if (e.key === 'Enter') $('save').click(); };
   if ($('split')) $('split').onclick = () => sel.size && api('split', { cluster: c.id, ids: [...sel] });

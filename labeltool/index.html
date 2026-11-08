@@ -33,6 +33,7 @@ input, select, .btn { background:var(--panel); color:var(--text); border:1px sol
 .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
 .tile { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px; font:11px 'Geist Mono', monospace;
   color:var(--dim); display:flex; gap:8px; align-items:center; cursor:pointer; user-select:none; }
+.tile .lab { color:var(--accent); font-weight:600; }
 .tile.sel { border-color:var(--accent); color:var(--text); }
 .tile.playing { box-shadow:0 0 0 1px var(--accent) inset; }
 .play { all:unset; width:26px; height:26px; border-radius:50%; background:#1d222a; display:grid; place-items:center; color:var(--text); flex:none; }

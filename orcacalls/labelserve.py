@@ -106,6 +106,8 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
     cpath = DATA / "catalog" / "catalog.json"
     catalog = [{k: m[k] for k in ("file", "type", "spectrogram", "source", "pods")}
                for m in json.loads(cpath.read_text()) if m["source"] == "SFU"] if cpath.exists() else []
+    # per-call labels typed by hand (these win over the cluster name)
+    hand = {i: v["label"] for i, v in lab.data["clips"].items() if v["source"] == "reviewed"}
     clusters = []
     for cid, ids in sorted(lab.data["members"].items(), key=lambda kv: -len(kv[1])):
         if not ids:
@@ -116,7 +118,8 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
                          "sites": sites, "montage": f"montages/{lab.data['view'].replace('+', '_')}/{int(cid):03d}.png",
                          "members": [{"id": i, "a": round(meta.t0[i] - meta.clip_t0[i], 3),
                                       "b": round(meta.t1[i] - meta.clip_t0[i], 3),
-                                      "site": meta.dataset[i], "utc": meta.utc[i][:16]} for i in ids[:60]]})
+                                      "site": meta.dataset[i], "utc": meta.utc[i][:16],
+                                      "label": hand.get(i)} for i in ids[:60]]})
     review_path = DATA / "review.json"
     if review_path.exists():
         done = {i for i, v in lab.data["clips"].items() if v["source"] in ("reviewed", "rejected")}
