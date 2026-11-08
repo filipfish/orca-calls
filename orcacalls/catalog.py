@@ -113,6 +113,39 @@ def match_embeddings(members: np.ndarray, refs: np.ndarray, types: list, k: int 
     return [{"type": t, "ref": int(i), "sim": round(v, 3)} for t, (v, i) in ranked]
 
 
+def loo_top1(D: np.ndarray, types: list) -> float:
+    """Leave-one-out nearest-neighbour accuracy by call type from a distance matrix,
+    over references whose type has at least one other example."""
+    D = np.array(D, float)
+    np.fill_diagonal(D, np.inf)
+    t = np.array(types)
+    rows = [i for i in range(len(t)) if (t == t[i]).sum() > 1]
+    return float(np.mean([t[D[i].argmin()] == t[i] for i in rows])) if rows else 0.0
+
+
+def view_identifies_types(view: str) -> float:
+    """How well a clustering view's own features identify SFU catalogue calls (leave-one-out
+    top-1). The neutral yardstick for choosing a view: catalogue labels are independent of
+    every view, unlike contour tightness or coverage."""
+    meta = json.loads((CAT / "catalog.json").read_text())
+    sfu = [i for i, m in enumerate(meta) if m["source"] == "SFU" and m["contour"]]
+    types = [meta[i]["type"] for i in sfu]
+    C = np.array([meta[i]["contour"] for i in sfu], float)
+    if view == "contour":
+        from .cluster import dtw_to_many
+        return loo_top1(np.stack([dtw_to_many(c, C) for c in C]), types)
+    name, _, extra = view.partition("+")
+    E = embed_refs(name)[sfu]
+    if not extra:
+        X = _unit_centered(E)
+        return loo_top1(1 - X @ X.T, types)
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+    Ez = StandardScaler().fit_transform(PCA(min(50, len(E) - 1), random_state=0).fit_transform(E))
+    X = np.hstack([Ez, StandardScaler().fit_transform(C)])
+    return loo_top1(np.linalg.norm(X[:, None] - X[None], axis=-1), types)
+
+
 def embed_refs(name: str) -> np.ndarray:
     """Embeddings of every reference clip in catalog.json order (cached)."""
     from .embed import call_segment, load_embedder

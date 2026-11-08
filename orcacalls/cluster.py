@@ -201,8 +201,14 @@ def main() -> None:
         df.to_parquet(DATA / f"clusters_{view}.parquet", index=False)
         cov = float((labels >= 0).mean())
         ratio = contour_agreement(vids, labels, cont)
+        from .catalog import view_identifies_types
+        ident = view_identifies_types(view)
+        # Chosen by how well the view's features identify catalogue calls (independent labels),
+        # weighted by coverage. Contour tightness is reported but not scored: it is circular
+        # for the contour view itself.
         report[view] = {"clips": len(vids), "clusters": int(labels.max() + 1), "coverage": round(cov, 3),
-                        "contour_ratio": round(ratio, 3), "score": round((1 - ratio) * np.sqrt(cov), 3)}
+                        "contour_ratio": round(ratio, 3), "catalogue_top1": round(ident, 3),
+                        "score": round(ident * np.sqrt(cov), 3)}
         print(view, report[view], flush=True)
     chosen = max(report, key=lambda v: report[v]["score"])
     (DATA / "bakeoff.json").write_text(json.dumps({"chosen": chosen, "views": report}, indent=1))
