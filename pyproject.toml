@@ -10,6 +10,8 @@ dependencies = [
   "soundfile",
   "requests",
   "scipy",
+  "avex>=1.4.0",
+  "perch-hoplite[tf]>=1.0.2",
 ]
 
 [dependency-groups]
