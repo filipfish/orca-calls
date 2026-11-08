@@ -101,12 +101,17 @@ class Labels:
 
 def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
     meta = manifest.set_index("id")
+    mpath = DATA / f"catalog_matches_{lab.data['view']}.json"
+    matches = json.loads(mpath.read_text()) if mpath.exists() else {}
+    cpath = DATA / "catalog" / "catalog.json"
+    catalog = [{k: m[k] for k in ("file", "type", "spectrogram")} for m in json.loads(cpath.read_text())] if cpath.exists() else []
     clusters = []
     for cid, ids in sorted(lab.data["members"].items(), key=lambda kv: -len(kv[1])):
         if not ids:
             continue
         sites = meta.loc[ids].dataset.value_counts().head(3).to_dict()
         clusters.append({"id": cid, "size": len(ids), "name": lab.data["clusters"].get(cid, {}).get("name"),
+                         "catalog": matches.get(cid, []),
                          "sites": sites, "montage": f"montages/{lab.data['view'].replace('+', '_')}/{int(cid):03d}.png",
                          "members": [{"id": i, "a": round(meta.t0[i] - meta.clip_t0[i], 3),
                                       "b": round(meta.t1[i] - meta.clip_t0[i], 3),
@@ -124,7 +129,7 @@ def build_state(lab: Labels, manifest: pd.DataFrame) -> dict:
                                              "site": meta.dataset[r["id"]],
                                              "utc": f"guess {r['guess']} {r['prob']:.0%}"} for r in queue[:60]]})
     named = sum(1 for v in lab.data["clips"].values() if v["label"])
-    return {"view": lab.data["view"], "clusters": clusters, "named_clips": named,
+    return {"view": lab.data["view"], "clusters": clusters, "named_clips": named, "catalog": catalog,
             "rejected": sum(1 for v in lab.data["clips"].values() if v["source"] == "rejected")}
 
 
@@ -153,11 +158,13 @@ def serve(view: str, port: int, by: str, path: Path = DATA / "labels.json") -> N
             if p == "/api/state":
                 return self.send(200, json.dumps(build_state(lab, manifest)).encode(), "application/json")
             for prefix, base, ctype in (("/clips/", DATA / "clips", "audio/wav"),
+                                        ("/catalog/", DATA / "catalog", None),
                                         ("/montages/", DATA / "montages", "image/png")):
                 if p.startswith(prefix):
                     f = (base / p[len(prefix):]).resolve()
                     if base.resolve() in f.parents and f.exists():
-                        return self.send(200, f.read_bytes(), ctype)
+                        t = ctype or {".mp3": "audio/mpeg", ".png": "image/png"}.get(f.suffix, "application/octet-stream")
+                        return self.send(200, f.read_bytes(), t)
             self.send(404, b"not found", "text/plain")
 
         def do_POST(self):

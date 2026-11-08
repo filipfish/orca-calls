@@ -27,6 +27,11 @@ function render() {
       <input id="name" list="types" placeholder="Call type, e.g. S1" value="${c.name || ''}" style="width:180px">
       <button class="btn pri" id="save">${c.review ? 'Label selected' : 'Name cluster'}</button>
       <span class="sites">${c.size} calls · ${Object.entries(c.sites).map(([k, v]) => `${k} ${v}`).join(' · ')}</span></div>
+    ${c.catalog && c.catalog.length ? `<div class="bar cat"><span class="sites">Closest catalogue pitch shapes (hints, not answers):</span>${c.catalog.map(m =>
+      `<button class="btn chip" data-cat="${m.file}" data-type="${m.type}">▶ ${m.type} <span class="sites">${m.dtw} st</span></button>`).join('')}
+      <button class="btn" id="drawer">All catalogue calls</button></div>` : ''}
+    <div id="catalog" class="catgrid" hidden>${state.catalog.map(m =>
+      `<figure data-cat="${m.file}" data-type="${m.type}"><img src="/${m.spectrogram}" alt="Catalogue spectrogram of ${m.type}" loading="lazy"><figcaption>▶ ${m.type} <span class="sites">${m.file}</span></figcaption></figure>`).join('')}</div>
     ${c.montage ? `<img class="montage" src="/${c.montage}" alt="Spectrograms of the strongest members of cluster ${c.id}">`
       : '<div class="hint">Review queue: calls the classifier is least sure about. Select tiles, type their call type, press Label selected.</div>'}
     <div class="bar">
@@ -37,6 +42,8 @@ function render() {
     <div class="hint">Click a tile to select it, ▶ to listen. Showing the ${c.members.length} strongest members.</div>
     <div class="grid">${c.members.map(m =>
       `<div class="tile" data-id="${m.id}" data-a="${m.a}" data-b="${m.b}"><button class="play" aria-label="Play">▶</button><span>${m.site}<br>${m.utc}</span></div>`).join('')}</div>`;
+  if ($('drawer')) $('drawer').onclick = () => { $('catalog').hidden = !$('catalog').hidden; };
+  if (location.hash === '#catalog' && $('catalog')) $('catalog').hidden = false;
   $('save').onclick = () => {
     const n = $('name').value.trim(); if (!n) return;
     if (c.review) { if (sel.size) api('review', { ids: [...sel], label: n }); }
@@ -49,6 +56,12 @@ function render() {
 }
 
 document.addEventListener('click', e => {
+  const cat = e.target.closest('[data-cat]');
+  if (cat) {
+    audio.src = `/catalog/${cat.dataset.cat}.mp3`; audio.currentTime = 0; audio.play();
+    if ($('name') && !$('name').value) $('name').value = cat.dataset.type;
+    return;
+  }
   const b = e.target.closest('aside button');
   if (b) { cur = b.dataset.id; sel.clear(); render(); $('main').scrollTop = 0; return; }
   const t = e.target.closest('.tile'); if (!t) return;

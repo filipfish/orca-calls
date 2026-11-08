@@ -137,24 +137,30 @@ def contour_agreement(ids, labels, cont: pd.DataFrame, pairs: int = 4000) -> flo
     return float(np.median(within) / np.median(between))
 
 
+def draw_spec(ax, x: np.ndarray, sr: int) -> None:
+    """Whitened log-frequency spectrogram (300 Hz to 12 kHz), the style used everywhere in the label tool."""
+    from scipy.signal import spectrogram
+    f, t, S = spectrogram(x, sr, nperseg=1024, noverlap=896)
+    keep = (f >= 300) & (f <= 12000)
+    S = 10 * np.log10(S[keep] + 1e-14)
+    S = S - np.median(S, axis=1, keepdims=True)  # whiten: remove each band's background level
+    ax.pcolormesh(t, f[keep], S, vmin=3, vmax=max(9.0, np.percentile(S, 99.5)), cmap="magma", shading="auto")
+    ax.set_yscale("log")
+    ax.axis("off")
+
+
 def montage(view: str, cluster: int, rows: pd.DataFrame, out: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import soundfile as sf
-    from scipy.signal import spectrogram
     rows = rows.sort_values("strength", ascending=False).head(24)
     fig, axes = plt.subplots(4, 6, figsize=(12, 6.4), facecolor="#0b0d10")
     for ax in axes.ravel():
         ax.axis("off")
     for ax, r in zip(axes.ravel(), rows.itertuples()):
         x, sr = sf.read(ROOT / r.path, dtype="float32")
-        f, t, S = spectrogram(x, sr, nperseg=1024, noverlap=896)
-        keep = (f >= 300) & (f <= 12000)
-        S = 10 * np.log10(S[keep] + 1e-14)
-        S = S - np.median(S, axis=1, keepdims=True)  # whiten: remove each band's background level
-        ax.pcolormesh(t, f[keep], S, vmin=3, vmax=max(9.0, np.percentile(S, 99.5)), cmap="magma", shading="auto")
-        ax.set_yscale("log")
+        draw_spec(ax, x, sr)
         ax.axvspan(r.t0 - r.clip_t0, r.t1 - r.clip_t0, color="#ff5a28", alpha=0.08)
     fig.suptitle(f"{view} cluster {cluster} ({len(rows)} shown)", color="#f2efe6", fontsize=10)
     fig.tight_layout()
