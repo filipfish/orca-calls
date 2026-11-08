@@ -38,3 +38,17 @@ def test_dtw_to_many_matches_scalar():
     R = np.cumsum(rng.normal(0, 1, (5, 40)), axis=1)
     d = dtw_to_many(q, R)
     assert np.allclose(d, [contour_dtw(q, r) for r in R])
+
+
+def test_center_by_group_removes_recording_offset():
+    from orcacalls.cluster import center_by_group
+    rng = np.random.default_rng(3)
+    calls = rng.normal(0, 1, (2, 16))
+    # two recordings with very different backgrounds, each containing both call types
+    X = np.concatenate([calls[[0, 1, 0, 1, 0, 1]] + 50, calls[[0, 1, 0, 1, 0, 1]] - 50])
+    groups = np.repeat(["a.wav", "b.wav"], 6)
+    Xc = center_by_group(X, groups, min_size=5)
+    assert np.allclose(Xc[0], Xc[6]) and np.allclose(Xc[1], Xc[7])
+    # tiny recordings fall back to the global mean
+    Xs = center_by_group(X[:8], np.array(["a"] * 6 + ["z"] * 2), min_size=5)
+    assert np.allclose(Xs[6:], X[6:8] - X[:8].mean(0))

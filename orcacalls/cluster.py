@@ -17,15 +17,28 @@ CONTOUR_SAMPLE = 4000
 SEED = 0
 
 
+def center_by_group(X: np.ndarray, groups: np.ndarray, min_size: int = 5) -> np.ndarray:
+    """Subtract each recording's mean vector so clusters follow the call, not the site.
+    Recordings with fewer than min_size calls use the global mean instead."""
+    X = np.asarray(X, np.float64)
+    out, glob = X.copy(), X.mean(0)
+    for g in np.unique(groups):
+        i = groups == g
+        out[i] -= X[i].mean(0) if i.sum() >= min_size else glob
+    return out.astype(np.float32)
+
+
 def cluster_matrix(X: np.ndarray, metric: str = "cosine", min_cluster_size: int = 25,
-                   precomputed: bool = False):
-    """UMAP to 10-D then HDBSCAN. Returns (labels with -1 = noise, membership strength)."""
+                   precomputed: bool = False, selection: str = "eom"):
+    """UMAP to 10-D then HDBSCAN. Returns (labels with -1 = noise, membership strength).
+    selection="leaf" picks the finest stable clusters (call types) over the largest ones."""
     import umap
     from sklearn.cluster import HDBSCAN
     reducer = umap.UMAP(n_components=10, n_neighbors=30, min_dist=0.0,
                         metric="precomputed" if precomputed else metric, random_state=SEED)
     Z = reducer.fit_transform(X)
-    hd = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=10).fit(Z)
+    hd = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=10,
+                 cluster_selection_method=selection).fit(Z)
     labels, strength = hd.labels_.astype(int), hd.probabilities_.astype(np.float32)
     return drop_outliers(X, labels, strength, metric, precomputed)
 
@@ -80,7 +93,7 @@ def contour_view(cont: pd.DataFrame):
     rng = np.random.default_rng(SEED)
     sample = np.sort(rng.choice(len(C), min(CONTOUR_SAMPLE, len(C)), replace=False))
     M = dtw_matrix(C[sample])
-    lab_s, str_s = cluster_matrix(M, precomputed=True)
+    lab_s, str_s = cluster_matrix(M, precomputed=True, selection="leaf")
     labels = np.full(len(C), -1)
     strength = np.zeros(len(C), np.float32)
     labels[sample], strength[sample] = lab_s, str_s
@@ -156,20 +169,24 @@ def main() -> None:
     m = pd.read_parquet(DATA / "manifest.parquet")
     cont = pd.read_parquet(DATA / "contours.parquet")
     ids = json.loads((DATA / "emb_ids.json").read_text())
+    recording = m.set_index("id").loc[ids].soundfile.to_numpy()
     views = {}
     for name in ("aves", "perch"):
         p = DATA / f"emb_{name}.npy"
         if p.exists():
-            E = np.load(p)
+            # raw embeddings cluster by recording site (preview: 41 of 65 AVES clusters were
+            # >90% one site), so remove each recording's mean first
+            E = center_by_group(np.load(p), recording)
             print(f"clustering {name} {E.shape}", flush=True)
-            views[name] = (ids, *cluster_matrix(E))
+            views[name] = (ids, *cluster_matrix(E, selection="leaf"))
             # embedding + contour: PCA-50 of the embedding beside the contour, same scale
             pos = pd.Series(range(len(ids)), index=ids)
             both = cont[cont.id.isin(pos.index)]
             Ez = StandardScaler().fit_transform(PCA(50, random_state=SEED).fit_transform(E[pos[both.id]]))
             Cz = StandardScaler().fit_transform(np.stack(both.contour.to_numpy()))
             print(f"clustering {name}+contour", flush=True)
-            views[f"{name}+contour"] = (list(both.id), *cluster_matrix(np.hstack([Ez, Cz]), metric="euclidean"))
+            views[f"{name}+contour"] = (list(both.id), *cluster_matrix(np.hstack([Ez, Cz]), metric="euclidean",
+                                                                      selection="leaf"))
     print("clustering contour (DTW)", flush=True)
     views["contour"] = contour_view(cont)
     report = {}
