@@ -1,7 +1,7 @@
 # SRKW call-type and pod classifier — design
 
 Date: 2026-11-07
-Status: draft, awaiting review
+Status: approved 2026-11-08
 
 ## Goal
 
