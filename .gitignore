@@ -4,3 +4,5 @@ data/
 models/
 *.part
 .DS_Store
+docs/outreach/
+.pytest_cache/
